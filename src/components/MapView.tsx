@@ -1,7 +1,14 @@
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { Map as MapLibreMap, NavigationControl, ScaleControl, setWorkerUrl } from 'maplibre-gl';
+import type { IControl } from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
+import { MapboxOverlay } from '@deck.gl/mapbox';
+import { ScatterplotLayer } from '@deck.gl/layers';
+import type { PickingInfo } from '@deck.gl/core';
 import 'maplibre-gl/dist/maplibre-gl.css';
+import { categoryStyle } from '../lib/categories';
+import { escapeHtml, monthLabel } from '../lib/format';
+import type { CrimeMeta, CrimePoint } from '../types';
 
 // MapLibre GL JS v6 module URL
 setWorkerUrl(workerUrl);
@@ -10,8 +17,51 @@ const STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
 // [lng, lat]
 const LONDON: [number, number] = [-0.1278, 51.5074];
 
-export function MapView() {
+/** Same shape as deck.gl's internal TooltipContent (not exported from @deck.gl/core). */
+type TooltipContent =
+  | null
+  | string
+  | { text?: string; html?: string; className?: string; style?: Partial<CSSStyleDeclaration> };
+
+interface MapViewProps {
+  meta: CrimeMeta;
+  points: CrimePoint[];
+}
+
+export function MapView({ meta, points }: MapViewProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const overlayRef = useRef<MapboxOverlay | null>(null);
+  const metaRef = useRef(meta);
+  metaRef.current = meta;
+
+  const getTooltip = useCallback((info: PickingInfo): TooltipContent | null => {
+    const point = info.object as CrimePoint | undefined;
+    if (!point || info.layer?.id !== 'crime-dots') return null;
+    const { categories, months } = metaRef.current;
+    const cat = categoryStyle(categories[point.cat] ?? 'other-crime');
+    return {
+      html: [
+        '<div style="display:flex;align-items:center;gap:6px;margin-bottom:2px">',
+        `<span style="width:8px;height:8px;border-radius:9999px;background:${cat.hex};flex:none"></span>`,
+        `<b>${escapeHtml(cat.label)}</b>`,
+        '</div>',
+        `<div style="opacity:.85">${escapeHtml(point.street)}</div>`,
+        `<div style="opacity:.55;margin-top:2px">${escapeHtml(monthLabel(months[point.mon] ?? ''))} &middot; location anonymised</div>`,
+      ].join(''),
+      style: {
+        backgroundColor: 'rgba(8, 12, 24, 0.92)',
+        color: '#e2e8f0',
+        fontSize: '12px',
+        lineHeight: '1.4',
+        padding: '8px 10px',
+        borderRadius: '10px',
+        border: '1px solid rgba(148, 163, 184, 0.25)',
+        fontFamily: 'inherit',
+        boxShadow: '0 8px 24px rgba(0, 0, 0, 0.45)',
+        maxWidth: '280px',
+      },
+    };
+  }, []);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -21,7 +71,7 @@ export function MapView() {
       container,
       style: STYLE_URL,
       center: LONDON,
-      zoom: 12.4,
+      zoom: 14,
       pitch: 55,
       bearing: -17.6,
       maxPitch: 85,
@@ -30,14 +80,47 @@ export function MapView() {
     map.addControl(new NavigationControl({ visualizePitch: true }), 'bottom-right');
     map.addControl(new ScaleControl({ unit: 'metric', maxWidth: 120 }), 'bottom-right');
 
+    const overlay = new MapboxOverlay({ interleaved: false, layers: [], getTooltip });
+    map.addControl(overlay as unknown as IControl);
+    overlayRef.current = overlay;
+
     const resizeObserver = new ResizeObserver(() => map.resize());
     resizeObserver.observe(container);
 
     return () => {
       resizeObserver.disconnect();
+      try {
+        overlay.finalize();
+      } catch {
+        /* overlay already finalized */
+      }
       map.remove();
+      overlayRef.current = null;
     };
-  }, []);
+  }, [getTooltip]);
+
+  const layers = useMemo(
+    () => [
+      new ScatterplotLayer<CrimePoint>({
+        id: 'crime-dots',
+        data: points,
+        getPosition: (d) => d.pos,
+        getFillColor: (d) => categoryStyle(meta.categories[d.cat] ?? 'other-crime').rgba,
+        getRadius: 18,
+        radiusUnits: 'meters',
+        radiusMinPixels: 2.5,
+        radiusMaxPixels: 16,
+        pickable: true,
+        autoHighlight: true,
+        highlightColor: [255, 255, 255, 170],
+      }),
+    ],
+    [points, meta.categories],
+  );
+
+  useEffect(() => {
+    overlayRef.current?.setProps({ layers, getTooltip });
+  }, [layers, getTooltip]);
   
   return <div ref={containerRef} style={{ width: '100%', height: '100%' }} />;
 }

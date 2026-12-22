@@ -32,16 +32,19 @@ API_BASE = "https://data.police.uk/api"
 MAX_PER_QUERY = 10_000
 USER_AGENT = "map-dv-crime-explorer/0.1 (open-data map demo)"
 
-# city -> (lat, lng, default grid, default spacing in degrees of latitude)
+# city -> (lat, lng, default grid, default spacing in degrees of latitude).
+# The API returns crimes within a 1-mile (1.61 km) radius of each query point,
+# so spacing must stay <= ~0.0205 deg (2.28 km) for neighbouring circles to
+# overlap and cover the area without gaps.
 CITY_PRESETS: dict[str, tuple[float, float, int, float]] = {
-    "london": (51.5074, -0.1278, 3, 0.035),
-    "manchester": (53.4808, -2.2426, 2, 0.03),
-    "birmingham": (52.4862, -1.8904, 2, 0.03),
-    "bristol": (51.4545, -2.5879, 2, 0.03),
-    "leeds": (53.8008, -1.5491, 2, 0.03),
-    "liverpool": (53.4084, -2.9916, 2, 0.03),
-    "newcastle": (54.9783, -1.6178, 2, 0.03),
-    "nottingham": (52.9548, -1.1581, 2, 0.03),
+    "london": (51.5074, -0.1278, 5, 0.02),
+    "manchester": (53.4808, -2.2426, 3, 0.02),
+    "birmingham": (52.4862, -1.8904, 3, 0.02),
+    "bristol": (51.4545, -2.5879, 3, 0.02),
+    "leeds": (53.8008, -1.5491, 3, 0.02),
+    "liverpool": (53.4084, -2.9916, 3, 0.02),
+    "newcastle": (54.9783, -1.6178, 3, 0.02),
+    "nottingham": (52.9548, -1.1581, 3, 0.02),
 }
 
 
@@ -99,7 +102,7 @@ def main() -> None:
     parser.add_argument("--grid", type=int, default=0,
                         help="NxN grid of query points (default: 1 for custom points, preset value for cities)")
     parser.add_argument("--spacing", type=float, default=0.0,
-                        help="Grid spacing in degrees of latitude (~0.01 deg = 1.1 km)")
+                        help="Grid spacing in degrees of latitude (~0.02 deg = 2.2 km; keep <= 0.02 so the 1-mile query circles overlap)")
     parser.add_argument("--delay", type=float, default=0.25,
                         help="Pause between API requests per worker in seconds (default: 0.25)")
     parser.add_argument("--workers", type=int, default=3,

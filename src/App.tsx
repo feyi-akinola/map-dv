@@ -8,7 +8,7 @@ export default function App() {
     <main className="relative h-full w-full overflow-hidden bg-[#070b14]">
       {dataState.status === 'ready' ? (
         <>
-          <MapView />
+          <MapView meta={dataState.dataset.meta} points={dataState.dataset.points} />
           <div className="pointer-events-none absolute bottom-4 left-4 rounded-full border border-white/10 bg-slate-950/80 px-3 py-1.5 text-xs text-slate-200 backdrop-blur">
             {dataState.dataset.points.length.toLocaleString('en-GB')} incidents loaded
           </div>
