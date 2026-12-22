@@ -1,3 +1,5 @@
+export type VizMode = 'dots' | 'heatmap' | 'hexbin';
+
 /** Compact JSON written by scripts/fetch_crime.py */
 export interface CrimeDataFile {
   source: string;

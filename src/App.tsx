@@ -1,4 +1,6 @@
 import { MapView } from './components/MapView';
+import { ModeSwitcher } from './components/ModeSwitcher';
+import { Legend } from './components/Legend';
 import { useCrimeData } from './lib/useCrimeData';
 
 export default function App() {
@@ -9,6 +11,8 @@ export default function App() {
       {dataState.status === 'ready' ? (
         <>
           <MapView meta={dataState.dataset.meta} points={dataState.dataset.points} />
+          <ModeSwitcher />
+          <Legend />
           <div className="pointer-events-none absolute bottom-4 left-4 rounded-full border border-white/10 bg-slate-950/80 px-3 py-1.5 text-xs text-slate-200 backdrop-blur">
             {dataState.dataset.points.length.toLocaleString('en-GB')} incidents loaded
           </div>

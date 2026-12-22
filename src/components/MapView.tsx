@@ -4,9 +4,12 @@ import type { IControl } from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { MapboxOverlay } from '@deck.gl/mapbox';
 import { ScatterplotLayer } from '@deck.gl/layers';
+import { HeatmapLayer, HexagonLayer } from '@deck.gl/aggregation-layers';
 import type { PickingInfo } from '@deck.gl/core';
 import 'maplibre-gl/dist/maplibre-gl.css';
+import { useAppStore } from '../store';
 import { categoryStyle } from '../lib/categories';
+import { HEAT_RAMP } from '../lib/colors';
 import { escapeHtml, monthLabel } from '../lib/format';
 import type { CrimeMeta, CrimePoint } from '../types';
 
@@ -33,6 +36,8 @@ export function MapView({ meta, points }: MapViewProps) {
   const overlayRef = useRef<MapboxOverlay | null>(null);
   const metaRef = useRef(meta);
   metaRef.current = meta;
+
+  const mode = useAppStore((s) => s.mode);
 
   const getTooltip = useCallback((info: PickingInfo): TooltipContent | null => {
     const point = info.object as CrimePoint | undefined;
@@ -99,8 +104,40 @@ export function MapView({ meta, points }: MapViewProps) {
     };
   }, [getTooltip]);
 
-  const layers = useMemo(
-    () => [
+  const layers = useMemo(() => {
+    if (mode === 'heatmap') {
+      return [
+        new HeatmapLayer<CrimePoint>({
+          id: 'crime-heatmap',
+          data: points,
+          getPosition: (d) => d.pos,
+          getWeight: 1,
+          aggregation: 'SUM',
+          radiusPixels: 44,
+          intensity: 1.3,
+          threshold: 0.03,
+          colorRange: HEAT_RAMP,
+        }),
+      ];
+    }
+    if (mode === 'hexbin') {
+      return [
+        new HexagonLayer<CrimePoint>({
+          id: 'crime-hexbins',
+          data: points,
+          getPosition: (d) => d.pos,
+          radius: 190,
+          coverage: 0.9,
+          extruded: true,
+          elevationRange: [0, 420],
+          elevationScale: 1,
+          upperPercentile: 99,
+          colorRange: HEAT_RAMP,
+          material: { ambient: 0.5, diffuse: 0.8, shininess: 24, specularColor: [80, 90, 120] },
+        }),
+      ];
+    }
+    return [
       new ScatterplotLayer<CrimePoint>({
         id: 'crime-dots',
         data: points,
@@ -114,9 +151,8 @@ export function MapView({ meta, points }: MapViewProps) {
         autoHighlight: true,
         highlightColor: [255, 255, 255, 170],
       }),
-    ],
-    [points, meta.categories],
-  );
+    ];
+  }, [mode, points, meta.categories]);
 
   useEffect(() => {
     overlayRef.current?.setProps({ layers, getTooltip });
