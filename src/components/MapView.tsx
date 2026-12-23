@@ -10,6 +10,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import { useAppStore } from '../store';
 import { categoryStyle } from '../lib/categories';
 import { HEAT_RAMP } from '../lib/colors';
+import { binPoints, type WeightedPoint } from '../lib/bins';
 import { escapeHtml, monthLabel } from '../lib/format';
 import type { CrimeMeta, CrimePoint } from '../types';
 
@@ -104,18 +105,24 @@ export function MapView({ meta, points }: MapViewProps) {
     };
   }, [getTooltip]);
 
+  // The heatmap only shows density: incidents pre-binned into weighted cells,
+  // for far less GPU/CPU work.
+  const heatPoints = useMemo(() => (mode === 'heatmap' ? binPoints(points) : []), [mode, points]);
+
   const layers = useMemo(() => {
     if (mode === 'heatmap') {
       return [
-        new HeatmapLayer<CrimePoint>({
+        new HeatmapLayer<WeightedPoint>({
           id: 'crime-heatmap',
-          data: points,
+          data: heatPoints,
           getPosition: (d) => d.pos,
-          getWeight: 1,
+          getWeight: (d) => d.weight,
           aggregation: 'SUM',
           radiusPixels: 44,
           intensity: 1.3,
           threshold: 0.03,
+          weightsTextureSize: 1024,
+          debounceTimeout: 800,
           colorRange: HEAT_RAMP,
         }),
       ];
@@ -152,7 +159,7 @@ export function MapView({ meta, points }: MapViewProps) {
         highlightColor: [255, 255, 255, 170],
       }),
     ];
-  }, [mode, points, meta.categories]);
+  }, [mode, heatPoints, points, meta.categories]);
 
   useEffect(() => {
     overlayRef.current?.setProps({ layers, getTooltip });
